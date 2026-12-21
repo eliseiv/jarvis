@@ -77,7 +77,7 @@ class Assistant:
             self.show(state, text)
         elif not text.strip(" .…"):
             self.show("hide", "")            # фраза была не нам
-        elif "?" in re.split(r"(?<=[.!?…])\s+", text.strip())[-1]:
+        elif "?" in re.sub(r"«[^»]*»|\"[^\"]*\"", "", text):   # вопрос внутри цитаты не в счёт
             self.listen_until = self.clock() + self.REPLY_SECONDS + len(text) * 0.05
             self.show("question", text)
         else:

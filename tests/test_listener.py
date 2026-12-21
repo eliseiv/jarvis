@@ -105,6 +105,12 @@ class Dialogue(unittest.TestCase):
         self.a.tick()
         self.assertEqual((self.a.listening, self.shown[-1]), (False, "hide"))
 
+    def test_question_anywhere_but_not_in_quotes(self):
+        self.a.brain_show("answer", "Отправил Максиму: «Как дела?»")
+        self.assertFalse(self.a.listening)
+        self.a.brain_show("answer", "Когда напомнить? Скажите время.")
+        self.assertTrue(self.a.listening)
+
     def test_follow_up_goes_to_brain_with_mark(self):
         self.a.command("выключи ноутбук", follow_up=True)
         self.assertEqual((self.sent, self.a.pending), (["[без имени] выключи ноутбук"], None))
