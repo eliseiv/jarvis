@@ -1,0 +1,30 @@
+# Секреты и личные данные
+.env
+.env.*
+!.env.example
+data/
+*.session
+*.session-journal
+browser_extension/config.js
+
+# Модели (скачиваются отдельно, больше 1 ГБ)
+models/
+
+# Журналы
+*.log
+*.log.*
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Редакторы, инструменты и система
+.idea/
+.vscode/
+.claude/
+Thumbs.db
+desktop.ini
+.DS_Store
