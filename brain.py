@@ -65,8 +65,11 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {
          "level": {"type": "integer", "minimum": 0, "maximum": 100}, "delta": {"type": "integer"},
          "mute": {"type": "boolean"}}, "additionalProperties": False}},
-    {"name": "set_brightness", "description": "Яркость всех экранов: level 0–100 или delta (+/-).",
+    {"name": "set_brightness", "description": "Яркость экранов: level 0–100 или delta (+/-). screen: all — все "
+     "(по умолчанию), main — основной экран ноутбука, second — второй (внешний) монитор. Меняй только тот "
+     "экран, о котором просят; для разных значений вызови дважды.",
      "input_schema": {"type": "object", "properties": {
+         "screen": {"type": "string", "enum": ["all", "main", "second"]},
          "level": {"type": "integer", "minimum": 0, "maximum": 100}, "delta": {"type": "integer"}},
          "additionalProperties": False}},
     {"name": "set_backlight", "description": "Подсветка всех устройств Razer (ноутбук, док, мышь, подставка): "
@@ -323,7 +326,7 @@ class Brain:
                     return actions.mute(a["mute"])
                 return actions.volume(level=a.get("level"), delta=a.get("delta"))
             case "set_brightness":
-                return actions.brightness(level=a.get("level"), delta=a.get("delta"))
+                return actions.brightness(level=a.get("level"), delta=a.get("delta"), screen=a.get("screen", "all"))
             case "set_backlight":
                 return actions.backlight(on=a.get("on"), level=a.get("level"))
             case "set_performance_mode":

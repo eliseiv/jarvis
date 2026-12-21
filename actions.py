@@ -80,46 +80,88 @@ def mute(on: bool) -> str:
 
 
 # Яркость
-def _set_display(sbc, index: int, target: int) -> int:
-    """Ставит яркость и возвращает ту, которую подтвердил сам экран: внешние мониторы теряют команды."""
-    actual = None
+class Scale:
+    """Перевод процентов на экране монитора в команду для него и обратно."""
+
+    def __init__(self, base: float = 0, step: float = 1):
+        self.base, self.step = base, step
+
+    def command(self, percent: int) -> int:
+        return max(0, min(100, round((percent - self.base) / self.step)))
+
+    def percent(self, command: int) -> int:
+        return min(100, round(self.base + command * self.step))
+
+
+# Мониторы, которые понимают команды неправильно. Ключ — изготовитель и модель из EDID.
+# S14: команду 0–100 растягивает на 32–255, хотя его собственная шкала 0–100. Ниже 32 — только кнопками.
+SCALES = {"06072212": Scale(32, 2.23)}
+
+
+def _displays(sbc) -> list[tuple[int, str, Scale]]:
+    """(номер экрана, название, шкала). Экран ноутбука управляется через WMI, внешние — через DDC."""
+    infos = sbc.list_monitors_info()
+    methods = [m["method"].__name__ for m in infos]
+    main = methods.index("WMI") if "WMI" in methods else 0
+    result, extra = [], 0
+    for i, info in enumerate(infos):
+        extra += i != main
+        name = "основной экран" if i == main else "второй монитор" if extra == 1 else f"монитор {extra + 1}"
+        result.append((i, name, SCALES.get(str(info.get("edid") or "")[16:24].lower(), Scale())))
+    return result
+
+
+def _set_display(sbc, index: int, command: int) -> int:
+    """Отправляет команду и возвращает ту, которую подтвердил экран: внешние мониторы теряют команды."""
+    actual = sbc.get_brightness(display=index)[0]
+    if actual == command:
+        # Не повторяем: у S14 команда «0» ярче, чем ноль, выставленный его кнопками
+        return actual
     for _ in range(3):
-        sbc.set_brightness(target, display=index)
+        sbc.set_brightness(command, display=index)
         time.sleep(0.15)
         actual = sbc.get_brightness(display=index)[0]
-        if abs(actual - target) <= 1:
+        if abs(actual - command) <= 1:
             break
     return actual
 
 
-def brightness(level: int | None = None, delta: int | None = None) -> str:
+def brightness(level: int | None = None, delta: int | None = None, screen: str = "all") -> str:
+    """screen: all, main (экран ноутбука) или second (внешние мониторы)."""
     import screen_brightness_control as sbc
     try:
-        current = sbc.get_brightness()
+        displays, current = _displays(sbc), sbc.get_brightness()
     except Exception as e:  # библиотека бросает свои исключения
         raise ActionError("Не удалось узнать яркость") from e
-    results, wrong = [], False
-    for i, cur in enumerate(current):
-        target = max(0, min(100, level if level is not None else cur + (delta or 0)))
+    chosen = [d for d in displays if screen == "all" or (d[1] == "основной экран") == (screen == "main")]
+    if not chosen:
+        raise ActionError("Второй монитор не подключён")
+    results, wrong, failed = [], False, 0
+    for i, name, scale in chosen:
         try:
-            actual = _set_display(sbc, i, target)
-            results.append(f"{actual}%")
-            wrong |= abs(actual - target) > 1
+            target = max(0, min(100, level if level is not None else scale.percent(current[i]) + (delta or 0)))
+            # Уже стоит нужный процент (например, 100, выставленные кнопками) — не сбиваем
+            command = current[i] if scale.percent(current[i]) == target else scale.command(target)
+            actual = _set_display(sbc, i, command)
+            if target < scale.base and actual == 0:
+                results.append(f"{name} на минимуме (ниже {scale.base}% — только его кнопками)")
+            else:
+                results.append(f"{name} {scale.percent(actual)}%")
+            wrong |= abs(actual - command) > 1
         except Exception as e:
-            log.warning("Яркость экрана %s: %r", i + 1, e)
-            results.append("не отвечает")
-            wrong = True
-    if all(r == "не отвечает" for r in results):
+            log.warning("Яркость, %s: %r", name, e)
+            results.append(f"{name} не отвечает")
+            wrong, failed = True, failed + 1
+    if failed == len(chosen):
         raise ActionError("Не удалось изменить яркость")
-    if not wrong and len(set(results)) == 1:
-        return f"Яркость {results[0]}" + (f" (экранов: {len(results)})" if len(results) > 1 else "")
-    text = "Яркость: " + ", ".join(f"экран {i + 1} — {r}" for i, r in enumerate(results))
-    return text + (" (не все экраны послушались)" if wrong else "")
+    return "Яркость: " + ", ".join(results) + ("; не все экраны послушались" if wrong else "")
 
 
 def current_brightness() -> str:
     import screen_brightness_control as sbc
-    return ", ".join(f"{b}%" for b in sbc.get_brightness())
+    values = sbc.get_brightness()
+    return ", ".join(f"{name} {f'{scale.base}% или ниже' if scale.base and not values[i] else f'{scale.percent(values[i])}%'}"
+                     for i, name, scale in _displays(sbc))
 
 
 # Программы

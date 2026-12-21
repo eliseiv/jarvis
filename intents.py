@@ -63,6 +63,26 @@ def _level(text: str) -> int | None:
     return 0 if re.search(r"\bна (?:нол\w*|нул\w*|нот\w*|ног[уи]|мол)$", text) else None
 
 
+_SECOND = r"\b(?:втор\w+|дополнительн\w+|внешн\w+|2(?:-?\w{1,3})?(?= (?:монитор|экран|диспле)))\b|\b(?:монитор|экран|диспле)\w* 2\b"
+_MAIN = (r"\b(?:основн\w+|главн\w+|перв\w+|ноут\w*|1(?:-?\w{1,3})?(?= (?:монитор|экран|диспле)))\b"
+         r"|\b(?:монитор|экран|диспле)\w* 1\b")
+
+
+def _brightness(t: str) -> Intent | None:
+    second, main = bool(re.search(_SECOND, t)), bool(re.search(_MAIN, t))
+    rest = re.sub(f"{_SECOND}|{_MAIN}", " ", t)     # «2 монитора на 0»: двойка — номер экрана, а не яркость
+    if second and main and len(re.findall(r"\d+|минимум|максимум", rest)) > 1:
+        return None                                  # каждому экрану своё — это для Claude
+    screen = {} if second == main else {"screen": "second" if second else "main"}
+    if "яркост" in t and (n := _level(rest)) is not None:
+        return Intent("brightness", {"level": n, **screen})
+    if "ярче" in t:
+        return Intent("brightness", {"delta": 20, **screen})
+    if "темнее" in t:
+        return Intent("brightness", {"delta": -20, **screen})
+    return None
+
+
 _FAN_LEVELS = {"низк": "Low", "медлен": "Low", "средн": "Medium", "высок": "High",
                "максим": "High", "быстр": "High", "полн": "High"}
 _PRESETS = {"тих": "Quiet", "сбаланс": "Balanced", "обычн": "Balanced",
@@ -112,12 +132,7 @@ def parse(text: str) -> Intent | None:
 
     # Яркость
     if re.search(r"\b(?:яркост|ярче|темнее)", t):
-        if (n := _level(t)) is not None and "яркост" in t:
-            return Intent("brightness", {"level": n})
-        if "ярче" in t:
-            return Intent("brightness", {"delta": 20})
-        if "темнее" in t:
-            return Intent("brightness", {"delta": -20})
+        return _brightness(t)
 
     # Подсветка
     if "подсветк" in t:

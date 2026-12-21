@@ -38,6 +38,15 @@ class Intents(unittest.TestCase):
         self.assertEqual(act("громкость на максимум"), ("volume", {"level": 100}))
         self.assertEqual(act("подсветку на минимум"), ("backlight", {"level": 0}))
 
+    def test_brightness_of_one_screen(self):
+        for t in ("Поставь яркость второго монитора на 0%", "яркость 2 монитора на 0", "яркость на мониторе 2 на ноль",
+                  "яркость 2-го монитора на минимум", "яркость дополнительного экрана на 0"):
+            self.assertEqual(act(t), ("brightness", {"level": 0, "screen": "second"}), t)
+        self.assertEqual(act("яркость основного монитора на 70"), ("brightness", {"level": 70, "screen": "main"}))
+        self.assertEqual(act("сделай второй монитор темнее"), ("brightness", {"delta": -20, "screen": "second"}))
+        self.assertEqual(act("яркость на обоих мониторах на 40"), ("brightness", {"level": 40}))
+        self.assertIsNone(act("яркость основного на 100 а второго на 0"))   # разные значения — для Claude
+
     def test_brightness(self):
         self.assertEqual(act("Яркость 70"), ("brightness", {"level": 70}))
         self.assertEqual(act("Яркость экрана на 20 процентов"), ("brightness", {"level": 20}))
